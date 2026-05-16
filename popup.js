@@ -1,95 +1,100 @@
 let classes = {};
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Load saved data
   chrome.storage.local.get(['classes'], (result) => {
+    if (chrome.runtime.lastError) {
+      showError('Could not load saved data: ' + chrome.runtime.lastError.message);
+      return;
+    }
     if (result.classes) {
       classes = result.classes;
       renderClasses();
     }
   });
 
-  // Add class button
   document.getElementById('addClass').addEventListener('click', () => {
     const className = document.getElementById('className').value.trim();
-    if (className) {
-      classes[className] = {
-        students: {},
-        created: new Date().toISOString()
-      };
-      saveData();
-      renderClasses();
-      document.getElementById('className').value = '';
+    if (!className) return;
+    if (Object.prototype.hasOwnProperty.call(classes, className)) {
+      showError('A class with that name already exists.');
+      return;
     }
+    classes[className] = {
+      students: {},
+      created: new Date().toISOString()
+    };
+    saveData();
+    renderClasses();
+    document.getElementById('className').value = '';
   });
 
-  // Export data button
   document.getElementById('exportData').addEventListener('click', exportToCSV);
 });
 
+function el(tag, props, children) {
+  const node = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'className') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else node.setAttribute(k, v);
+    }
+  }
+  if (children) {
+    for (const child of children) {
+      node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+    }
+  }
+  return node;
+}
+
 function renderClasses() {
   const container = document.getElementById('classes');
-  container.innerHTML = '';
+  container.replaceChildren();
 
   Object.keys(classes).forEach(className => {
-    const classDiv = document.createElement('div');
-    classDiv.className = 'class-container';
-    
-    // Class header with editable name
-    const header = document.createElement('div');
-    header.className = 'class-header';
-    header.innerHTML = `
-      <div class="class-title">
-        <h3 class="class-name-display">${className}</h3>
-        <span class="edit-icon">✏️</span>
-      </div>
-      <div>
-        <input type="text" placeholder="Add student" class="student-input">
-        <button class="add-student">Add</button>
-        <button class="delete-class">Delete Class</button>
-      </div>
-    `;
+    const classDiv = el('div', { className: 'class-container' });
 
-    // Add control buttons (Start/Stop All)
-    const controlButtons = document.createElement('div');
-    controlButtons.className = 'control-buttons';
-    controlButtons.innerHTML = `
-      <button class="start-all-btn">Start All</button>
-      <button class="stop-all-btn">Stop All</button>
-    `;
+    const classNameDisplay = el('h3', { className: 'class-name-display', text: className });
+    const editIcon = el('span', { className: 'edit-icon', text: '✏️', title: 'Rename class' });
+    const titleWrap = el('div', { className: 'class-title' }, [classNameDisplay, editIcon]);
+
+    const studentInput = el('input', { type: 'text', placeholder: 'Add student', className: 'student-input' });
+    const addStudentBtn = el('button', { className: 'add-student', text: 'Add' });
+    const deleteClassBtn = el('button', { className: 'delete-class', text: 'Delete Class' });
+    const headerControls = el('div', null, [studentInput, addStudentBtn, deleteClassBtn]);
+
+    const header = el('div', { className: 'class-header' }, [titleWrap, headerControls]);
+
+    const startAllBtn = el('button', { className: 'start-all-btn', text: 'Start All' });
+    const stopAllBtn = el('button', { className: 'stop-all-btn', text: 'Stop All' });
+    const controlButtons = el('div', { className: 'control-buttons' }, [startAllBtn, stopAllBtn]);
 
     classDiv.appendChild(header);
     classDiv.appendChild(controlButtons);
 
-    // Student list
-    const studentList = document.createElement('div');
+    const studentList = el('div');
     Object.keys(classes[className].students).forEach(student => {
-      const studentDiv = createStudentRow(className, student);
-      studentList.appendChild(studentDiv);
+      studentList.appendChild(createStudentRow(className, student));
     });
     classDiv.appendChild(studentList);
 
-    // Event listeners
-    const addStudentBtn = header.querySelector('.add-student');
-    const studentInput = header.querySelector('.student-input');
-    const deleteClassBtn = header.querySelector('.delete-class');
-    const editIcon = header.querySelector('.edit-icon');
-    const classNameDisplay = header.querySelector('.class-name-display');
-
-    // Edit class name
     editIcon.addEventListener('click', () => {
       const currentName = classNameDisplay.textContent;
-      const input = document.createElement('input');
-      input.type = 'text';
+      const input = el('input', { type: 'text' });
       input.value = currentName;
       input.style.width = '150px';
-      
       classNameDisplay.replaceWith(input);
       input.focus();
 
       input.addEventListener('blur', () => {
         const newName = input.value.trim();
         if (newName && newName !== currentName) {
+          if (Object.prototype.hasOwnProperty.call(classes, newName)) {
+            showError('A class with that name already exists.');
+            input.replaceWith(classNameDisplay);
+            return;
+          }
           classes[newName] = classes[currentName];
           delete classes[currentName];
           saveData();
@@ -100,14 +105,11 @@ function renderClasses() {
       });
 
       input.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-          input.blur();
-        }
+        if (e.key === 'Enter') input.blur();
       });
     });
 
-    // Start/Stop All buttons
-    controlButtons.querySelector('.start-all-btn').addEventListener('click', () => {
+    startAllBtn.addEventListener('click', () => {
       Object.keys(classes[className].students).forEach(studentName => {
         const student = classes[className].students[studentName];
         if (!student.currentSession) {
@@ -118,7 +120,7 @@ function renderClasses() {
       renderClasses();
     });
 
-    controlButtons.querySelector('.stop-all-btn').addEventListener('click', () => {
+    stopAllBtn.addEventListener('click', () => {
       Object.keys(classes[className].students).forEach(studentName => {
         const student = classes[className].students[studentName];
         if (student.currentSession) {
@@ -135,15 +137,18 @@ function renderClasses() {
 
     addStudentBtn.addEventListener('click', () => {
       const studentName = studentInput.value.trim();
-      if (studentName) {
-        classes[className].students[studentName] = {
-          sessions: [],
-          currentSession: null
-        };
-        saveData();
-        studentList.appendChild(createStudentRow(className, studentName));
-        studentInput.value = '';
+      if (!studentName) return;
+      if (Object.prototype.hasOwnProperty.call(classes[className].students, studentName)) {
+        showError('A student with that name already exists in this class.');
+        return;
       }
+      classes[className].students[studentName] = {
+        sessions: [],
+        currentSession: null
+      };
+      saveData();
+      studentList.appendChild(createStudentRow(className, studentName));
+      studentInput.value = '';
     });
 
     deleteClassBtn.addEventListener('click', () => {
@@ -157,49 +162,38 @@ function renderClasses() {
 }
 
 function createStudentRow(className, studentName) {
-  const div = document.createElement('div');
-  div.className = 'student-row';
-  
   const student = classes[className].students[studentName];
   const isTracking = student.currentSession !== null;
-  
-  div.innerHTML = `
-    <span>${studentName}</span>
-    <span class="timer">${calculateTotalTime(student.sessions)}</span>
-    <div class="button-group">
-      <button class="toggle-timer">${isTracking ? 'Stop' : 'Start'}</button>
-      <button class="remove-student">Remove</button>
-    </div>
-  `;
 
-  // Timer toggle
-  div.querySelector('.toggle-timer').addEventListener('click', (e) => {
-    const student = classes[className].students[studentName];
-    if (student.currentSession) {
-      // Stop timer
-      student.sessions.push({
-        start: student.currentSession,
-        end: new Date().toISOString()
-      });
-      student.currentSession = null;
-      e.target.textContent = 'Start';
+  const nameSpan = el('span', { text: studentName });
+  const timerSpan = el('span', { className: 'timer', text: calculateTotalTime(student.sessions) });
+  const toggleBtn = el('button', { className: 'toggle-timer', text: isTracking ? 'Stop' : 'Start' });
+  const removeBtn = el('button', { className: 'remove-student', text: 'Remove' });
+  const buttonGroup = el('div', { className: 'button-group' }, [toggleBtn, removeBtn]);
+
+  const row = el('div', { className: 'student-row' }, [nameSpan, timerSpan, buttonGroup]);
+
+  toggleBtn.addEventListener('click', () => {
+    const s = classes[className].students[studentName];
+    if (s.currentSession) {
+      s.sessions.push({ start: s.currentSession, end: new Date().toISOString() });
+      s.currentSession = null;
+      toggleBtn.textContent = 'Start';
     } else {
-      // Start timer
-      student.currentSession = new Date().toISOString();
-      e.target.textContent = 'Stop';
+      s.currentSession = new Date().toISOString();
+      toggleBtn.textContent = 'Stop';
     }
     saveData();
-    div.querySelector('.timer').textContent = calculateTotalTime(student.sessions);
+    timerSpan.textContent = calculateTotalTime(s.sessions);
   });
 
-  // Remove student
-  div.querySelector('.remove-student').addEventListener('click', () => {
+  removeBtn.addEventListener('click', () => {
     delete classes[className].students[studentName];
     saveData();
-    div.remove();
+    row.remove();
   });
 
-  return div;
+  return row;
 }
 
 function calculateTotalTime(sessions) {
@@ -207,7 +201,7 @@ function calculateTotalTime(sessions) {
   sessions.forEach(session => {
     const start = new Date(session.start);
     const end = new Date(session.end);
-    total += end - start;
+    if (!isNaN(start) && !isNaN(end) && end > start) total += end - start;
   });
   return formatTime(total);
 }
@@ -219,29 +213,61 @@ function formatTime(ms) {
 }
 
 function saveData() {
-  chrome.storage.local.set({ classes });
+  chrome.storage.local.set({ classes }, () => {
+    if (chrome.runtime.lastError) {
+      showError('Could not save: ' + chrome.runtime.lastError.message);
+    }
+  });
+}
+
+// RFC 4180 CSV escaping + prevent CSV-injection formula execution.
+function csvField(value) {
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+  return s;
 }
 
 function exportToCSV() {
-  let csv = 'Class,Student,Session Start,Session End,Duration (minutes)\n';
-  
-  Object.keys(classes).forEach(className => {
-    Object.keys(classes[className].students).forEach(studentName => {
-      const student = classes[className].students[studentName];
-      student.sessions.forEach(session => {
-        const start = new Date(session.start);
-        const end = new Date(session.end);
-        const duration = (end - start) / (1000 * 60); // Convert to minutes
-        csv += `${className},${studentName},${session.start},${session.end},${duration}\n`;
+  try {
+    const rows = ['Class,Student,Session Start,Session End,Duration (minutes)'];
+    Object.keys(classes).forEach(className => {
+      Object.keys(classes[className].students).forEach(studentName => {
+        const student = classes[className].students[studentName];
+        student.sessions.forEach(session => {
+          const start = new Date(session.start);
+          const end = new Date(session.end);
+          const duration = (end - start) / (1000 * 60);
+          rows.push([
+            csvField(className),
+            csvField(studentName),
+            csvField(session.start),
+            csvField(session.end),
+            csvField(duration)
+          ].join(','));
+        });
       });
     });
-  });
 
-  const blob = new Blob([csv], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `attendance_${new Date().toISOString().split('T')[0]}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `attendance_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    showError('Export failed: ' + (err && err.message ? err.message : 'unknown error'));
+  }
+}
+
+function showError(message) {
+  let banner = document.getElementById('error-banner');
+  if (!banner) {
+    banner = el('div', { id: 'error-banner' });
+    banner.style.cssText = 'background:#fee;color:#900;padding:8px;margin-bottom:8px;border:1px solid #f99;border-radius:4px;font-size:12px;';
+    document.body.insertBefore(banner, document.body.firstChild);
+  }
+  banner.textContent = message;
+  setTimeout(() => { if (banner) banner.remove(); }, 5000);
 }
