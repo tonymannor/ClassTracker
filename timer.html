@@ -176,7 +176,11 @@
     }
     .display.running { color: var(--green); }
     .display.warning { color: var(--amber); }
-    .display.expired { color: var(--red); }
+    .display.expired {
+      color: var(--red);
+      font-size: clamp(36px, 8.5vw, 82px);
+      letter-spacing: 1px;
+    }
     .status {
       font-size: 15px;
       color: var(--muted);
@@ -390,20 +394,23 @@
     }
 
     function updateDisplay() {
-      displayEl.textContent = fmt(remaining);
       displayEl.classList.remove("running", "warning", "expired");
       statusEl.classList.remove("expired");
 
       if (remaining < 0) {
+        displayEl.textContent = "TIME EXCEEDED";
         displayEl.classList.add("expired");
-        statusEl.textContent = "TIME EXCEEDED";
+        statusEl.textContent = "Press Stop or Clear";
         statusEl.classList.add("expired");
-      } else if (running) {
-        if (remaining <= 30) displayEl.classList.add("warning");
-        else displayEl.classList.add("running");
-        statusEl.textContent = "Running…";
       } else {
-        statusEl.textContent = remaining === presets[selectedIndex].seconds ? "Ready" : "Paused";
+        displayEl.textContent = fmt(remaining);
+        if (running) {
+          if (remaining <= 30) displayEl.classList.add("warning");
+          else displayEl.classList.add("running");
+          statusEl.textContent = "Running…";
+        } else {
+          statusEl.textContent = remaining === presets[selectedIndex].seconds ? "Ready" : "Paused";
+        }
       }
       updateButtons();
     }
