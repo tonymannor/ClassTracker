@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Council Meeting Timer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273449;
+      --accent: #38bdf8;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 48px;
+    }
+    header {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 600;
+      margin: 0;
+      letter-spacing: 0.3px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .edit-toggle {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      width: 38px;
+      height: 38px;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .edit-toggle:hover { border-color: var(--accent); color: var(--accent); }
+    .edit-toggle.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.1); }
+    .save-btn {
+      display: none;
+      background: var(--accent);
+      color: #06263a;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    body.editing .save-btn { display: inline-block; }
+
+    /* Preset buttons */
+    .presets {
+      width: 100%;
+      max-width: 900px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    @media (max-width: 720px) {
+      .presets { grid-template-columns: repeat(2, 1fr); }
+    }
+    .preset {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 14px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .preset:hover { border-color: var(--accent); }
+    .preset.selected {
+      border-color: var(--accent);
+      background: var(--panel-2);
+      box-shadow: 0 0 0 3px rgba(56,189,248,0.15);
+    }
+    .preset .p-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      min-height: 20px;
+    }
+    .preset .p-time {
+      font-size: 22px;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    /* Edit inputs inside presets */
+    .preset .edit-field { display: none; }
+    body.editing .preset { cursor: default; }
+    body.editing .preset .p-title,
+    body.editing .preset .p-time { display: none; }
+    body.editing .preset .edit-field { display: block; }
+    .edit-field input {
+      width: 100%;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 14px;
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .edit-field .time-inputs {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .edit-field .time-inputs input { width: 52px; }
+    .edit-field label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* Main timer display */
+    .stage {
+      width: 100%;
+      max-width: 900px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 24px;
+      text-align: center;
+    }
+    .active-label {
+      font-size: 18px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      font-weight: 500;
+    }
+    .display {
+      font-size: clamp(64px, 16vw, 140px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      letter-spacing: 2px;
+      margin: 8px 0 4px;
+    }
+    .display.running { color: var(--green); }
+    .display.warning { color: var(--amber); }
+    .display.expired { color: var(--red); }
+    .status {
+      font-size: 15px;
+      color: var(--muted);
+      min-height: 22px;
+      margin-bottom: 24px;
+      font-weight: 500;
+    }
+    .status.expired { color: var(--red); font-weight: 700; }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .controls button {
+      border: none;
+      border-radius: 10px;
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      min-width: 110px;
+      transition: filter 0.15s ease, opacity 0.15s ease;
+    }
+    .controls button:hover:not(:disabled) { filter: brightness(1.1); }
+    .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-start { background: var(--green); color: #05230f; }
+    .btn-reset { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-stop  { background: var(--amber); color: #241800; }
+    .btn-clear { background: var(--red); color: #2b0707; }
+
+    footer {
+      margin-top: 22px;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      max-width: 900px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Council Meeting Timer</h1>
+    <div class="header-actions">
+      <button class="save-btn" id="saveBtn">Save Edits</button>
+      <button class="edit-toggle" id="editToggle" title="Edit timers" aria-label="Edit timers">✎</button>
+    </div>
+  </header>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="stage">
+    <div class="active-label" id="activeLabel">Public Comment</div>
+    <div class="display" id="display">03:00</div>
+    <div class="status" id="status">Ready</div>
+    <div class="controls">
+      <button class="btn-start" id="startBtn">Start</button>
+      <button class="btn-reset" id="resetBtn">Reset</button>
+      <button class="btn-stop"  id="stopBtn">Stop</button>
+      <button class="btn-clear" id="clearBtn">Clear</button>
+    </div>
+  </div>
+
+  <footer>
+    Select a timer, press <strong>Reset</strong> to load its full time, then <strong>Start</strong>.
+    When time runs out a chime repeats until you press <strong>Stop</strong> or <strong>Clear</strong>.
+    Click the <strong>✎</strong> icon to edit titles and times.
+  </footer>
+
+  <script>
+    // ---------- Default presets ----------
+    const DEFAULTS = [
+      { title: "Public Comment",     seconds: 3 * 60 },
+      { title: "Council Discussion", seconds: 5 * 60 },
+      { title: "Council Comment",    seconds: 15 * 60 },
+      { title: "Custom Timer",       seconds: 2 * 60 }
+    ];
+
+    const STORAGE_KEY = "councilTimerPresets";
+
+    let presets = loadPresets();
+    let selectedIndex = 0;
+    let remaining = presets[0].seconds; // seconds remaining (can go negative = exceeded)
+    let intervalId = null;
+    let running = false;
+
+    // ---------- Persistence ----------
+    function loadPresets() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (Array.isArray(saved) && saved.length === 4) {
+          return saved.map((p, i) => ({
+            title: typeof p.title === "string" ? p.title : DEFAULTS[i].title,
+            seconds: Number.isFinite(p.seconds) && p.seconds > 0 ? Math.floor(p.seconds) : DEFAULTS[i].seconds
+          }));
+        }
+      } catch (e) { /* fall through to defaults */ }
+      return DEFAULTS.map(p => ({ ...p }));
+    }
+
+    function savePresets() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
+    }
+
+    // ---------- Formatting ----------
+    function fmt(totalSeconds) {
+      const neg = totalSeconds < 0;
+      let s = Math.abs(totalSeconds);
+      const m = Math.floor(s / 60);
+      const sec = s % 60;
+      const str = `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+      return neg ? "+" + str : str;
+    }
+
+    // ---------- Chime (Web Audio, no external files) ----------
+    let audioCtx = null;
+    let chimeTimer = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playBeep() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      // A short two-tone chime
+      [880, 660].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        const start = now + i * 0.28;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.5, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.26);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.28);
+      });
+    }
+
+    function startChime() {
+      ensureAudio();
+      playBeep();
+      if (chimeTimer) clearInterval(chimeTimer);
+      chimeTimer = setInterval(playBeep, 1500);
+    }
+
+    function stopChime() {
+      if (chimeTimer) {
+        clearInterval(chimeTimer);
+        chimeTimer = null;
+      }
+    }
+
+    // ---------- Rendering ----------
+    const presetsEl = document.getElementById("presets");
+    const displayEl = document.getElementById("display");
+    const statusEl = document.getElementById("status");
+    const activeLabelEl = document.getElementById("activeLabel");
+    const startBtn = document.getElementById("startBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const editToggle = document.getElementById("editToggle");
+    const saveBtn = document.getElementById("saveBtn");
+
+    function renderPresets() {
+      presetsEl.innerHTML = "";
+      presets.forEach((p, i) => {
+        const card = document.createElement("div");
+        card.className = "preset" + (i === selectedIndex ? " selected" : "");
+        card.dataset.index = i;
+
+        const mins = Math.floor(p.seconds / 60);
+        const secs = p.seconds % 60;
+
+        card.innerHTML = `
+          <div class="p-title">${escapeHtml(p.title)}</div>
+          <div class="p-time">${fmt(p.seconds)}</div>
+          <div class="edit-field">
+            <label>Title</label>
+            <input type="text" class="edit-title" value="${escapeAttr(p.title)}" maxlength="30">
+            <label>Minutes / Seconds</label>
+            <div class="time-inputs">
+              <input type="number" class="edit-min" min="0" max="180" value="${mins}">
+              <span>:</span>
+              <input type="number" class="edit-sec" min="0" max="59" value="${secs}">
+            </div>
+          </div>
+        `;
+
+        card.addEventListener("click", () => {
+          if (document.body.classList.contains("editing")) return;
+          selectPreset(i);
+        });
+
+        presetsEl.appendChild(card);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, "&quot;");
+    }
+
+    function updateDisplay() {
+      displayEl.textContent = fmt(remaining);
+      displayEl.classList.remove("running", "warning", "expired");
+      statusEl.classList.remove("expired");
+
+      if (remaining < 0) {
+        displayEl.classList.add("expired");
+        statusEl.textContent = "TIME EXCEEDED";
+        statusEl.classList.add("expired");
+      } else if (running) {
+        if (remaining <= 30) displayEl.classList.add("warning");
+        else displayEl.classList.add("running");
+        statusEl.textContent = "Running…";
+      } else {
+        statusEl.textContent = remaining === presets[selectedIndex].seconds ? "Ready" : "Paused";
+      }
+      updateButtons();
+    }
+
+    function updateButtons() {
+      startBtn.disabled = running;
+      resetBtn.disabled = running;
+    }
+
+    // ---------- Actions ----------
+    function selectPreset(i) {
+      stopTimer();
+      stopChime();
+      selectedIndex = i;
+      remaining = presets[i].seconds;
+      activeLabelEl.textContent = presets[i].title;
+      renderPresets();
+      updateDisplay();
+    }
+
+    function tick() {
+      remaining -= 1;
+      if (remaining === 0) {
+        // Just hit zero — will trigger chime on the step below zero.
+      }
+      if (remaining < 0 && !chimeTimer) {
+        startChime();
+      }
+      updateDisplay();
+    }
+
+    function startTimer() {
+      if (running) return;
+      ensureAudio(); // unlock audio on user gesture
+      running = true;
+      // If time already exceeded, chime immediately
+      if (remaining <= 0 && !chimeTimer) startChime();
+      intervalId = setInterval(tick, 1000);
+      updateDisplay();
+    }
+
+    function stopTimer() {
+      running = false;
+      if (intervalId) { clearInterval(intervalId); intervalId = null; }
+    }
+
+    function resetTimer() {
+      stopTimer();
+      stopChime();
+      remaining = presets[selectedIndex].seconds;
+      updateDisplay();
+    }
+
+    function clearTimer() {
+      stopTimer();
+      stopChime();
+      remaining = presets[selectedIndex].seconds;
+      updateDisplay();
+      statusEl.textContent = "Ready";
+    }
+
+    startBtn.addEventListener("click", startTimer);
+    resetBtn.addEventListener("click", resetTimer);
+    stopBtn.addEventListener("click", () => {
+      // Stop halts the timer and silences the chime, keeping the time on screen.
+      stopTimer();
+      stopChime();
+      updateDisplay();
+    });
+    clearBtn.addEventListener("click", clearTimer);
+
+    // ---------- Edit mode ----------
+    editToggle.addEventListener("click", () => {
+      const editing = document.body.classList.toggle("editing");
+      editToggle.classList.toggle("active", editing);
+      if (editing) {
+        stopTimer();
+        stopChime();
+      } else {
+        // toggled off without saving — re-render from stored values
+        renderPresets();
+        updateDisplay();
+      }
+    });
+
+    saveBtn.addEventListener("click", () => {
+      const cards = presetsEl.querySelectorAll(".preset");
+      cards.forEach((card, i) => {
+        const title = card.querySelector(".edit-title").value.trim() || DEFAULTS[i].title;
+        let mins = parseInt(card.querySelector(".edit-min").value, 10);
+        let secs = parseInt(card.querySelector(".edit-sec").value, 10);
+        if (!Number.isFinite(mins) || mins < 0) mins = 0;
+        if (!Number.isFinite(secs) || secs < 0) secs = 0;
+        secs = Math.min(secs, 59);
+        let total = mins * 60 + secs;
+        if (total <= 0) total = DEFAULTS[i].seconds;
+        presets[i] = { title, seconds: total };
+      });
+      savePresets();
+      document.body.classList.remove("editing");
+      editToggle.classList.remove("active");
+      // Refresh currently selected timer
+      remaining = presets[selectedIndex].seconds;
+      activeLabelEl.textContent = presets[selectedIndex].title;
+      renderPresets();
+      updateDisplay();
+    });
+
+    // ---------- Init ----------
+    renderPresets();
+    selectPreset(0);
+  </script>
+</body>
+</html>
